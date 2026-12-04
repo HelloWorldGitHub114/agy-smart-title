@@ -115,10 +115,10 @@ test('rescues missing title, respects cooldown, and locks when user manually edi
   }
 });
 
-test('fixes English auto-title on Chinese conversation even in fallback-only mode', async () => {
+test('fixes wrong-language English auto-titles on Chinese and Japanese conversations in fallback-only mode', async () => {
   const h = createHarness({
     initialTitle: 'Debug Crash Log Issue',
-    configPatch: { updateMode: 'fallback-only', language: 'auto', fixEnglishForChinese: true },
+    configPatch: { updateMode: 'fallback-only', language: 'auto' },
   });
   try {
     writeTranscript(h.transcriptPath, [
@@ -130,6 +130,22 @@ test('fixes English auto-title on Chinese conversation even in fallback-only mod
     assert.equal(h.titles.get('conv-1'), '桌面应用崩溃日志排查');
   } finally {
     h.cleanup();
+  }
+
+  const ja = createHarness({
+    initialTitle: 'Debug Port Error',
+    configPatch: { updateMode: 'fallback-only', language: 'auto' },
+  });
+  try {
+    writeTranscript(ja.transcriptPath, [
+      { role: 'user', text: 'ローカルポートの競合エラーを調査して修正してください' },
+    ]);
+    ja.setNextModelTitle('ローカルポート競合エラーの調査と修正');
+    const rJa = await ja.engine.processConversation({ conversationId: 'conv-1', transcriptPath: ja.transcriptPath });
+    assert.equal(rJa.action, 'updated');
+    assert.equal(ja.titles.get('conv-1'), 'ローカルポート競合エラーの調査と修正');
+  } finally {
+    ja.cleanup();
   }
 });
 

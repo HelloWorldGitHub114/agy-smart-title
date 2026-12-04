@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline';
 import { loadConfig } from '../lib/config.mjs';
 import { getDataPaths, readJsonSafe } from '../lib/paths.mjs';
 
-const SERVER_INFO = { name: 'agy-smart-title', version: '0.3.0' };
+const SERVER_INFO = { name: 'agy-smart-title', version: '0.3.1' };
 
 const TOOLS = [
   {

@@ -214,7 +214,7 @@ export function createSidecarRuntime({
 
     return {
       ok: true,
-      version: '0.3.0',
+      version: '0.3.1',
       lsConnected: client.isConfigured(),
       inFlight: engine.inFlightCount > 0,
       readiness: checkProviderReadiness(config, env),

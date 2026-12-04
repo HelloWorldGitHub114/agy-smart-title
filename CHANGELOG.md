@@ -2,6 +2,11 @@
 
 All notable changes to **agy-smart-title** are documented in this file.
 
+## [0.3.1] - 2026-12-05
+
+### Changed
+- **Universal wrong-language rescue**: Replaced the redundant Chinese-only "Rewrite English auto-titles on Chinese chats" checkbox with built-in cross-script mismatch detection covering Chinese, Japanese, Korean, Cyrillic, and Arabic conversations automatically.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

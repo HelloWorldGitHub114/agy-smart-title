@@ -687,10 +687,6 @@
           </select>
         </label>
       </div>
-      <label class="check-row">
-        <input type="checkbox" id="cfgFixEnForZh" />
-        <span data-en="Rewrite English auto-titles on Chinese chats">中文会话被起英文标题时自动改写</span>
-      </label>
       <label class="check-row" id="externalAssistantRow">
         <input type="checkbox" id="cfgIncludeAssistant" />
         <span data-en="Include assistant replies in context">结合助手回复生成标题</span>
@@ -1300,7 +1296,6 @@
         document.getElementById('cfgUpdateMode').value = c.updateMode;
         document.getElementById('cfgLanguage').value = c.language;
         document.getElementById('cfgTitleLength').value = c.titleLength || 'medium';
-        document.getElementById('cfgFixEnForZh').checked = c.fixEnglishForChinese;
         document.getElementById('cfgIncludeAssistant').checked = c.includeAssistantReply;
         document.getElementById('cfgProvider').value = c.provider;
         switchProviderView(c.provider);
@@ -1404,7 +1399,6 @@
         updateMode: document.getElementById('cfgUpdateMode').value,
         language: document.getElementById('cfgLanguage').value,
         titleLength: document.getElementById('cfgTitleLength').value,
-        fixEnglishForChinese: document.getElementById('cfgFixEnForZh').checked,
         includeAssistantReply: document.getElementById('cfgIncludeAssistant').checked,
         provider: document.getElementById('cfgProvider').value,
         proxyMode: document.getElementById('cfgProxyMode').value,
