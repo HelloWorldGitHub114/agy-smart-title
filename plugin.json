@@ -1,0 +1,30 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agy-smart-title",
+  "displayName": "Smart Title · 会话智能标题",
+  "description": "Automatic, multilingual conversation titles for Antigravity — supports Main-Model MCP updates (zero external key, full context), Google Gemini API, and OpenAI-compatible APIs. 自动总结并更新 Antigravity 会话标题。",
+  "version": "0.3.0",
+  "author": {
+    "name": "HelloWorldGitHub114",
+    "url": "https://github.com/HelloWorldGitHub114"
+  },
+  "homepage": "https://github.com/HelloWorldGitHub114/agy-smart-title",
+  "repository": "https://github.com/HelloWorldGitHub114/agy-smart-title",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "keywords": [
+    "smart-title",
+    "conversation",
+    "title",
+    "multilingual",
+    "chinese",
+    "mcp",
+    "hooks",
+    "sidecar"
+  ],
+  "suggestedPrompts": [
+    "Open the Smart Title side panel / 打开 Smart Title 侧边栏面板",
+    "Check Smart Title status and recent title logs / 检查当前会话智能标题状态与日志",
+    "Switch Smart Title between Main Model, Gemini API, or OpenAI-compatible API"
+  ]
+}

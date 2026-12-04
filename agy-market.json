@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "pluginRoot": ".",
+  "categories": ["productivity", "automation"],
+  "tags": ["smart-title", "conversation-title", "multilingual", "chinese", "mcp", "hooks", "sidecar"],
+  "platforms": ["win32", "darwin", "linux"],
+  "releaseAsset": "agy-smart-title.tar.gz",
+  "preservePaths": []
+}

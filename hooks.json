@@ -1,0 +1,20 @@
+{
+  "agy-smart-title-pre": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/pre-invocation-hook.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "agy-smart-title-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node hooks/stop-hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

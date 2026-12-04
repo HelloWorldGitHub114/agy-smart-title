@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Smart Title",
+  "description": "Automatically summarize and update Antigravity conversation titles via Main-Model MCP, Google Gemini API, or OpenAI-compatible APIs.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Smart Title",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Smart Title"
+      }
+    ]
+  }
+}
