@@ -22,7 +22,9 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
   let nowMs = 1_700_000_000_000;
   const titles = new Map([['conv-1', initialTitle]]);
   let modelCalls = 0;
+  const seenInputs = [];
   let nextModelTitle = '智能标题结果';
+  let nextModelError = null;
 
   const cfg = {
     ...createDefaultConfig(),
@@ -56,8 +58,14 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
     apiClient,
     env: { AGY_SMART_TITLE_DATA_DIR: dir },
     nowFn: () => nowMs,
-    generateTitleImpl: async () => {
+    generateTitleImpl: async (_cfg, input) => {
       modelCalls += 1;
+      seenInputs.push(input);
+      if (nextModelError) {
+        const err = nextModelError;
+        nextModelError = null;
+        throw err;
+      }
       return { title: nextModelTitle, rawText: nextModelTitle, model: 'mock-flash' };
     },
   });
@@ -71,7 +79,9 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
     engine,
     transcriptPath,
     getModelCalls: () => modelCalls,
+    getSeenInputs: () => seenInputs,
     setNextModelTitle: (t) => { nextModelTitle = t; },
+    setNextModelError: (err) => { nextModelError = err; },
     advanceSec: (s) => { nowMs += s * 1000; },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -115,37 +125,108 @@ test('rescues missing title, respects cooldown, and locks when user manually edi
   }
 });
 
-test('fixes wrong-language English auto-titles on Chinese and Japanese conversations in fallback-only mode', async () => {
-  const h = createHarness({
-    initialTitle: 'Debug Crash Log Issue',
+test('reviews existing host titles once via LLM in fallback-only mode across all languages', async () => {
+  // 1. 法语对话被宿主起英文标题：首轮核验并改写，后续轮次不再重复调模型
+  const fr = createHarness({
+    initialTitle: 'Debug Login Error',
     configPatch: { updateMode: 'fallback-only', language: 'auto' },
   });
   try {
-    writeTranscript(h.transcriptPath, [
-      { role: 'user', text: '我的桌面应用突然崩溃了，帮忙看看崩溃日志是什么原因' },
+    writeTranscript(fr.transcriptPath, [
+      { role: 'user', text: 'Bonjour, peux-tu corriger le bug de connexion OAuth ?' },
+      { role: 'assistant', text: 'Le problème vient de la redirection callback.' },
     ]);
-    h.setNextModelTitle('桌面应用崩溃日志排查');
-    const r = await h.engine.processConversation({ conversationId: 'conv-1', transcriptPath: h.transcriptPath });
-    assert.equal(r.action, 'updated');
-    assert.equal(h.titles.get('conv-1'), '桌面应用崩溃日志排查');
+    fr.setNextModelTitle('Correction du bug de connexion OAuth');
+    const r1 = await fr.engine.processConversation({ conversationId: 'conv-1', transcriptPath: fr.transcriptPath });
+    assert.equal(r1.action, 'updated');
+    assert.equal(fr.titles.get('conv-1'), 'Correction du bug de connexion OAuth');
+    assert.equal(fr.getSeenInputs()[0].reviewCurrentTitle, 'Debug Login Error');
+    assert.equal(fr.getSeenInputs()[0].targetLanguage, 'auto');
+
+    // 推进冷却并新增消息，fallback-only 已核验过，必须 0 调用跳过
+    fr.advanceSec(600);
+    writeTranscript(fr.transcriptPath, [
+      { role: 'user', text: 'Bonjour, peux-tu corriger le bug de connexion OAuth ?' },
+      { role: 'user', text: 'Ajoutons aussi des tests unitaires.' },
+    ]);
+    const r2 = await fr.engine.processConversation({ conversationId: 'conv-1', transcriptPath: fr.transcriptPath });
+    assert.equal(r2.action, 'skipped');
+    assert.equal(r2.reason, 'already-has-title');
+    assert.equal(fr.getModelCalls(), 1);
   } finally {
-    h.cleanup();
+    fr.cleanup();
   }
 
-  const ja = createHarness({
+  // 2. 英语对话原生英文标题已合理：模型返回 KEEP 后标记已核验，后续 0 调用
+  const en = createHarness({
+    initialTitle: 'Fix OAuth Callback Redirect',
+    configPatch: { updateMode: 'fallback-only', language: 'auto' },
+  });
+  try {
+    writeTranscript(en.transcriptPath, [
+      { role: 'user', text: 'Please fix the OAuth callback redirect bug.' },
+    ]);
+    en.setNextModelTitle('KEEP');
+    const r1 = await en.engine.processConversation({ conversationId: 'conv-1', transcriptPath: en.transcriptPath });
+    assert.equal(r1.action, 'skipped');
+    assert.equal(r1.reason, 'fallback-kept');
+    assert.equal(en.titles.get('conv-1'), 'Fix OAuth Callback Redirect');
+    assert.equal(en.getModelCalls(), 1);
+
+    en.advanceSec(600);
+    writeTranscript(en.transcriptPath, [
+      { role: 'user', text: 'Please fix the OAuth callback redirect bug.' },
+      { role: 'user', text: 'Now add unit tests for token refresh.' },
+    ]);
+    const r2 = await en.engine.processConversation({ conversationId: 'conv-1', transcriptPath: en.transcriptPath });
+    assert.equal(r2.action, 'skipped');
+    assert.equal(r2.reason, 'already-has-title');
+    assert.equal(en.getModelCalls(), 1);
+  } finally {
+    en.cleanup();
+  }
+
+  // 3. 泰语对话首轮核验失败不提前记已核验，冷却后可重试一次并成功
+  const th = createHarness({
     initialTitle: 'Debug Port Error',
     configPatch: { updateMode: 'fallback-only', language: 'auto' },
   });
   try {
-    writeTranscript(ja.transcriptPath, [
-      { role: 'user', text: 'ローカルポートの競合エラーを調査して修正してください' },
+    writeTranscript(th.transcriptPath, [
+      { role: 'user', text: 'ช่วยตรวจสอบปัญหาพอร์ตชนกันในระบบด้วย' },
     ]);
-    ja.setNextModelTitle('ローカルポート競合エラーの調査と修正');
-    const rJa = await ja.engine.processConversation({ conversationId: 'conv-1', transcriptPath: ja.transcriptPath });
-    assert.equal(rJa.action, 'updated');
-    assert.equal(ja.titles.get('conv-1'), 'ローカルポート競合エラーの調査と修正');
+    th.setNextModelError(new Error('HTTP 429'));
+    const rFail = await th.engine.processConversation({ conversationId: 'conv-1', transcriptPath: th.transcriptPath });
+    assert.equal(rFail.action, 'error');
+    assert.equal(th.stateStore.getSession('conv-1')?.fallbackChecked, undefined);
+
+    th.advanceSec(600);
+    th.setNextModelTitle('ตรวจสอบและแก้ไขปัญหาพอร์ตชนกัน');
+    const rOk = await th.engine.processConversation({ conversationId: 'conv-1', transcriptPath: th.transcriptPath });
+    assert.equal(rOk.action, 'updated');
+    assert.equal(th.titles.get('conv-1'), 'ตรวจสอบและแก้ไขปัญหาพอร์ตชนกัน');
+    assert.equal(th.stateStore.getSession('conv-1')?.fallbackChecked, true);
   } finally {
-    ja.cleanup();
+    th.cleanup();
+  }
+
+  // 4. 超长老会话在 fallback-only 首次核验时，即使 maxTranscriptChars 为 0（不限），仍受 4000 字封顶保护
+  const longOld = createHarness({
+    initialTitle: 'Legacy Session Title',
+    configPatch: { updateMode: 'fallback-only', language: 'auto', maxTranscriptChars: 0 },
+  });
+  try {
+    const bulkTurns = Array.from({ length: 16 }, (_, i) => ({
+      role: i % 2 === 0 ? 'user' : 'assistant',
+      text: `第 ${i + 1} 轮讨论内容：${'排查老会话多轮上下文与接口超时问题。'.repeat(30)}`,
+    }));
+    writeTranscript(longOld.transcriptPath, bulkTurns);
+    longOld.setNextModelTitle('老会话多轮上下文与接口超时排查');
+    const rLong = await longOld.engine.processConversation({ conversationId: 'conv-1', transcriptPath: longOld.transcriptPath });
+    assert.equal(rLong.action, 'updated');
+    assert.ok(longOld.getSeenInputs()[0].excerpt.length <= 4000);
+  } finally {
+    longOld.cleanup();
   }
 });
 

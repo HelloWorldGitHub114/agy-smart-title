@@ -2,6 +2,12 @@
 
 All notable changes to **agy-smart-title** are documented in this file.
 
+## [0.3.2] - 2026-12-05
+
+### Changed
+- **All-language single-pass fallback review**: Replaced fixed script-list heuristics in `fallback-only` mode with a single LLM review pass (`currentTitle` + cleaned transcript capped at 4,000 chars) returning either `KEEP` or a corrected title in any language, then recording `fallbackChecked` so subsequent turns make zero extra calls.
+- **Main-model `fallback-only` refinement**: Updated `hooks/pre-invocation-hook.mjs` to issue a direct title-setting reminder and stop injecting on all subsequent turns once `lastAutoTitle` or `fallbackChecked` is recorded.
+
 ## [0.3.1] - 2026-12-05
 
 ### Changed

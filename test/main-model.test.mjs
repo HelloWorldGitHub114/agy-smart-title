@@ -86,7 +86,7 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     assert.ok(titledText.includes('Keep it concise'));
     assert.ok(titledText.includes('conv-titled'));
 
-    // 5. 显式选择 zh-CN + long + fallback-only 时应注入中文偏长档补救提醒
+    // 5. 显式选择 zh-CN + long + fallback-only 时应注入直接设标题提醒；已起过标题的会话立即跳过，未起标题则在冷却内跳过
     saveConfigPatch(join(dir, 'config.json'), {
       enabled: true,
       provider: 'main-model',
@@ -98,12 +98,31 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     const zhOut = await runHook(hookScript, {
       conversationId: 'conv-zh-only',
       invocationNum: 1,
+      turnId: 'turn-1',
       lastUserInput: '继续优化设置面板',
     }, env);
     const zhText = zhOut?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
     assert.ok(zhText.includes('简体中文'));
     assert.ok(zhText.includes('信息更充实'));
-    assert.ok(zhText.includes('仅在当前会话尚未设置合适标题'));
+    assert.ok(zhText.includes('为本会话设置一条合适标题'));
+
+    // 冷却期内同一未起名会话仍受冷却约束不重复刷屏
+    const zhSecond = await runHook(hookScript, {
+      conversationId: 'conv-zh-only',
+      invocationNum: 1,
+      turnId: 'turn-2',
+      lastUserInput: '聊一个新的话题',
+    }, env);
+    assert.deepEqual(zhSecond, {});
+
+    // 已有 lastAutoTitle 的会话在 fallback-only 下直接跳过（永久 0 注入）
+    const titledFallback = await runHook(hookScript, {
+      conversationId: 'conv-titled',
+      invocationNum: 1,
+      turnId: 'turn-3',
+      lastUserInput: '再加个新需求',
+    }, env);
+    assert.deepEqual(titledFallback, {});
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

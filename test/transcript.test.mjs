@@ -27,12 +27,16 @@ test('compactAssistantReply collapses fenced code blocks', () => {
   assert.ok(!out.includes('console.log'));
 });
 
-test('detectDominantLanguage identifies zh-CN, en, and other non-Latin scripts as auto', () => {
+test('detectDominantLanguage selects zh-CN only for Chinese chats and leaves all other scripts as auto/en', () => {
   assert.equal(detectDominantLanguage(['帮我看一下 DeepSeek Harness 报错']), 'zh-CN');
+  assert.equal(detectDominantLanguage(['帮我算一下 α 参数的拟合误差']), 'zh-CN');
   assert.equal(detectDominantLanguage(['Fix the broken OAuth callback redirect']), 'en');
+  assert.equal(detectDominantLanguage(['Bonjour, peux-tu corriger le bug OAuth']), 'en');
   assert.equal(detectDominantLanguage(['Please fix the OAuth callback redirect and add unit tests for token refresh error handling with 中文测试 note']), 'en');
   assert.equal(detectDominantLanguage(['ポート競合のエラーを調査してください']), 'auto');
   assert.equal(detectDominantLanguage(['로컬 포트 충돌 오류를 해결해 주세요']), 'auto');
+  assert.equal(detectDominantLanguage(['ช่วยตรวจสอบปัญหาพอร์ตชนกันในระบบด้วย']), 'auto');
+  assert.equal(detectDominantLanguage(['कृपया इस लॉगिन त्रुटि की जांच करें']), 'auto');
 });
 
 test('parseTranscriptSummary extracts user & assistant turns and preserves first request', () => {

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.1-2563eb" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/version-0.3.2-2563eb" alt="Version 0.3.2" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0f766e" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" />
@@ -41,7 +41,7 @@ Switch engines anytime in the **Smart Title** side panel—all changes auto-save
 
 - **Official public APIs only**: Reads and writes titles strictly through Antigravity's `ConversationService` (`GetConversation`, `ListConversations`, `UpdateConversation`).
 - **KV-cache friendly**: Main-model mode appends reminders only at the trajectory tail on cooldown; external API modes run entirely out-of-band in the Sidecar and hide the MCP tool.
-- **Multilingual & unified title length**: Language-adaptive prompts support any language and mixed-script titles through a single **Title Length** tier (**Short / Medium / Long**) backed by grapheme-aware display-width clamping; the side panel auto-renders Chinese or English based on locale.
+- **All-language support & unified title length**: Language-adaptive prompts and single-pass LLM fallback review cover all languages and mixed-script titles through a single **Title Length** tier (**Short / Medium / Long**) backed by grapheme-aware display-width clamping; the side panel auto-renders Chinese or English based on locale.
 - **Live model discovery & origin-scoped credentials**: Fetch available models into searchable comboboxes with optional same-key fallback on HTTP `429`/`5xx`; changing a provider's URL origin automatically clears inherited keys and custom headers.
 - **Security & concurrency guardrails**: Refuses sending credentials over plain remote HTTP, blocks automatic redirects, verifies host `UI_TOKEN` and loopback `Host` headers, re-checks titles and user locks before writing, and preserves user locks across session pruning.
 - **Automatic proxy detection**: Zero-dependency detection of `HTTPS_PROXY`/`HTTP_PROXY` and Windows system proxy settings (compatible with TUN and system-proxy clients) while always bypassing `127.0.0.1` and `localhost`.

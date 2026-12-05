@@ -41,7 +41,7 @@ function buildReminderText(conversationId, config) {
 
   if (config.language === 'zh-CN') {
     const lead = fallbackOnly
-      ? `[Smart Title] 仅在当前会话尚未设置合适标题（例如仍为空、停留在首句原文或语种错误）时，调用 set_conversation_title(conversationId="${conversationId}", title="...") 设置标题；若已有正常标题则直接忽略。`
+      ? `[Smart Title] 请结合本会话当前内容，调用 set_conversation_title(conversationId="${conversationId}", title="...") 为本会话设置一条合适标题。`
       : `[Smart Title] 请结合本会话迄今为止的全部主要内容判断是否需要更新标题；若尚无合适标题，或新增了重要内容需要补充、综合提炼，请调用 set_conversation_title(conversationId="${conversationId}", title="...") 更新标题；若会话核心内容与此前无明显变化则直接忽略。`;
     return `${lead}\n要求：综合概括整场会话的主要内容，新增内容时自然补充或提炼上位主题，保留仍有价值的前文核心；使用简体中文，${lenHint.zh}；单行纯文本，不含引号及末尾标点；如有其他工具调用可并行执行。`;
   }
@@ -51,7 +51,7 @@ function buildReminderText(conversationId, config) {
     : "Match the user's primary language in this conversation.";
 
   const lead = fallbackOnly
-    ? `[Smart Title] Only if this conversation still lacks an appropriate title (untitled, raw first prompt, or wrong language), call set_conversation_title(conversationId="${conversationId}", title="...") to set one; otherwise ignore this notice.`
+    ? `[Smart Title] Please call set_conversation_title(conversationId="${conversationId}", title="...") to set a concise, appropriate title for this conversation.`
     : `[Smart Title] Check whether this conversation needs a title update based on the overall work so far. If it lacks a suitable title or significant new topics should be incorporated, call set_conversation_title(conversationId="${conversationId}", title="...") to update it; otherwise ignore this notice.`;
 
   return `${lead}\nGuidelines: Summarize the overall work across the session, preserving valuable earlier context and incorporating new progress rather than discarding prior work. ${langRule} ${lenHint.en} Single-line plain text with no quotes or trailing punctuation. May be invoked in parallel with other tools.`;
@@ -112,6 +112,12 @@ function main() {
     const state = readJsonSafe(paths.statePath, null);
     const session = state?.sessions?.[conversationId] || null;
     if (session?.userLocked) {
+      recordHostHeartbeat();
+      process.stdout.write('{}\n');
+      return;
+    }
+    // 仅补全模式下：只要已成功自动起过标题（或已标记核验完成），后续轮次彻底不再注入
+    if (config.updateMode === 'fallback-only' && (session?.lastAutoTitle || session?.fallbackChecked)) {
       recordHostHeartbeat();
       process.stdout.write('{}\n');
       return;

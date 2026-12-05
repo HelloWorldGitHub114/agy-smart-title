@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.1-2563eb" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/version-0.3.2-2563eb" alt="Version 0.3.2" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0f766e" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" />
@@ -24,7 +24,7 @@
 ## 解决什么问题
 
 - **首轮漏起标题**：首轮遇到网络波动或超时后，会话标题长期停留在完整的第一句用户输入。
-- **中文对话被起英文标题**：全程中文交流，但侧边栏被自动起了一串英文名。
+- **多语言对话被起错语种标题**：中文或其他非英语对话，侧边栏常被默认起成英文标题。
 - **长对话主题演进**：聊到后半段新增了重要内容，标题却仍停留在开头的话题。
 
 ## 三种生成引擎
@@ -41,7 +41,7 @@
 
 - **100% 官方公开通道**：所有标题读写均通过 Antigravity 官方 `ConversationService`（`GetConversation` / `ListConversations` / `UpdateConversation`）完成。
 - **KV Cache 友好**：`随主模型更新` 仅在轨迹末尾按冷却间隔追加提醒，保持前文前缀稳定；外部 API 模式完全在后台 Sidecar 独立执行，且不暴露 MCP 工具。
-- **多语言与统一标题长度**：提示词自适应全语种及中英混排，提供单一「标题长度」三档（简短 / 适中 / 偏长）与按完整字形簇计算的显示列宽兜底；管理面板默认中文并自动为非中文环境切换英文。
+- **全语种适配与统一标题长度**：提示词自适应全语种及混排对话，仅补全模式下通过大模型单次核验覆盖任意语种纠偏；提供单一「标题长度」三档（简短 / 适中 / 偏长）与按完整字形簇计算的显示列宽兜底；管理面板默认中文并自动为非中文环境切换英文。
 - **一键拉取模型与同 Key 备用回退**：支持从接口拉取可用模型列表并在可搜索下拉框中点选；可配置同 Key 下的可选备用模型，主模型遇 `429` 或 `5xx` 时自动切换；切换不同域名服务时自动清除旧 Key 继承。
 - **安全与并发护栏**：远端端点禁止通过明文 HTTP 发送密钥并禁止自动跨源重定向；写回前复查最新会话标题与锁定状态，防止覆盖生成期间的手动改名；用户手动锁定的会话永久保留不被裁剪。
 - **全自动代理路由**：自动识别进程环境变量（`HTTPS_PROXY` / `HTTP_PROXY`）与 Windows 系统代理（兼容常见代理客户端与 TUN 模式），同时固定直连 `127.0.0.1` 与 `localhost`。
