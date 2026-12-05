@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.2-2563eb" alt="Version 0.3.2" />
+  <img src="https://img.shields.io/badge/version-0.3.3-2563eb" alt="Version 0.3.3" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0f766e" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" />
@@ -58,7 +58,7 @@ Switch engines anytime in the **Smart Title** side panel—all changes auto-save
 ### Path B: Background External API
 
 1. After each normal turn ends, `hooks/stop-hook.mjs` enqueues a small JSON job and wakes the Sidecar in a few milliseconds without blocking the UI.
-2. The Sidecar (`sidecars/smart_title/main.mjs`) claims queued files atomically via rename, enforces locks, cooldowns, turn freeze, and pre-counted rate budgets.
+2. The Sidecar (`sidecars/smart_title/main.mjs`) claims queued files atomically via rename, enforces locks, cooldowns, per-session update caps, and pre-counted rate budgets.
 3. It reads validated `.jsonl` transcripts (full read up to 16 MiB, bounded head/tail slicing above that), packs them strictly within the configured character limit, generates the title, and re-verifies title and lock state before writing back.
 
 ## Install, Update & Uninstall

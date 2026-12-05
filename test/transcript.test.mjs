@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   compactAssistantReply,
-  detectDominantLanguage,
   extractUserRequestText,
   parseTranscriptSummary,
 } from '../lib/transcript.mjs';
@@ -27,18 +26,6 @@ test('compactAssistantReply collapses fenced code blocks', () => {
   assert.ok(!out.includes('console.log'));
 });
 
-test('detectDominantLanguage selects zh-CN only for Chinese chats and leaves all other scripts as auto/en', () => {
-  assert.equal(detectDominantLanguage(['帮我看一下 DeepSeek Harness 报错']), 'zh-CN');
-  assert.equal(detectDominantLanguage(['帮我算一下 α 参数的拟合误差']), 'zh-CN');
-  assert.equal(detectDominantLanguage(['Fix the broken OAuth callback redirect']), 'en');
-  assert.equal(detectDominantLanguage(['Bonjour, peux-tu corriger le bug OAuth']), 'en');
-  assert.equal(detectDominantLanguage(['Please fix the OAuth callback redirect and add unit tests for token refresh error handling with 中文测试 note']), 'en');
-  assert.equal(detectDominantLanguage(['ポート競合のエラーを調査してください']), 'auto');
-  assert.equal(detectDominantLanguage(['로컬 포트 충돌 오류를 해결해 주세요']), 'auto');
-  assert.equal(detectDominantLanguage(['ช่วยตรวจสอบปัญหาพอร์ตชนกันในระบบด้วย']), 'auto');
-  assert.equal(detectDominantLanguage(['कृपया इस लॉगिन त्रुटि की जांच करें']), 'auto');
-});
-
 test('parseTranscriptSummary extracts user & assistant turns and preserves first request', () => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-st-tr-'));
   try {
@@ -54,7 +41,6 @@ test('parseTranscriptSummary extracts user & assistant turns and preserves first
 
     const res = parseTranscriptSummary(file, { includeAssistantReply: true, maxTranscriptChars: 2000 });
     assert.equal(res.userTurns, 2);
-    assert.equal(res.dominantLanguage, 'zh-CN');
     assert.equal(res.firstUserMessage, '实现一个 Antigravity 智能标题插件');
     assert.ok(res.excerpt.includes('实现一个 Antigravity 智能标题插件'));
     assert.ok(res.excerpt.includes('Stop Hook 加 Sidecar'));

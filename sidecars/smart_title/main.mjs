@@ -30,6 +30,7 @@ import { TitleEngine } from '../../lib/title-engine.mjs';
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const UI_HTML_PATH = join(SCRIPT_DIR, 'ui.html');
 const LOGO_SVG_PATH = join(SCRIPT_DIR, '..', '..', 'assets', 'logo.svg');
+const PKG_VERSION = readJsonSafe(join(SCRIPT_DIR, '..', '..', 'package.json'), {})?.version || '0.0.0';
 
 function safeEqual(a, b) {
   const left = Buffer.from(String(a || ''), 'utf8');
@@ -214,7 +215,7 @@ export function createSidecarRuntime({
 
     return {
       ok: true,
-      version: '0.3.1',
+      version: PKG_VERSION,
       lsConnected: client.isConfigured(),
       inFlight: engine.inFlightCount > 0,
       readiness: checkProviderReadiness(config, env),
@@ -421,7 +422,7 @@ export function createSidecarRuntime({
             let badge = 'native';
             if (!title) badge = 'missing';
             else if (session?.userLocked) badge = 'locked';
-            else if (session?.lastAutoTitle) badge = 'auto';
+            else if ((session?.autoUpdateCount || 0) > 0 || session?.fallbackChecked) badge = 'auto';
             return {
               id: conv.id,
               title,
@@ -458,12 +459,17 @@ export function createSidecarRuntime({
           if (!isSafeConversationId(cid)) return sendJson(res, 400, { ok: false, error: '缺少或非法的 conversationId' });
           const locked = Boolean(body?.locked);
           const patch = { userLocked: locked };
-          // 解锁时同步刷新当前真实标题作为基线，防止下次更新立刻被旧 lastAutoTitle 误判并重新上锁
+          // 解锁时同步刷新当前真实标题作为手改比对基线；若读取宿主失败则报错并保留原锁，避免旧基线导致下一轮立刻重锁
           if (!locked && client.isConfigured()) {
             try {
               const fresh = await client.getConversation(cid);
               patch.lastAutoTitle = String(fresh?.annotations?.title || '').trim();
-            } catch {}
+            } catch (err) {
+              return sendJson(res, 502, {
+                ok: false,
+                error: `读取最新会话标题失败，已保留锁定状态：${err.message}`,
+              });
+            }
           }
           stateStore.upsertSession(cid, patch);
           return sendJson(res, 200, { ok: true, conversationId: cid, userLocked: locked });

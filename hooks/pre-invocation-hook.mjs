@@ -35,26 +35,26 @@ const LENGTH_HINTS = {
   },
 };
 
-function buildReminderText(conversationId, config) {
+function buildReminderText(conversationId, config, { isFirstTime = false } = {}) {
   const lenHint = LENGTH_HINTS[config.titleLength] || LENGTH_HINTS.medium;
-  const fallbackOnly = config.updateMode === 'fallback-only';
+  const directSet = config.updateMode === 'fallback-only' || isFirstTime;
 
   if (config.language === 'zh-CN') {
-    const lead = fallbackOnly
-      ? `[Smart Title] 请结合本会话当前内容，调用 set_conversation_title(conversationId="${conversationId}", title="...") 为本会话设置一条合适标题。`
-      : `[Smart Title] 请结合本会话迄今为止的全部主要内容判断是否需要更新标题；若尚无合适标题，或新增了重要内容需要补充、综合提炼，请调用 set_conversation_title(conversationId="${conversationId}", title="...") 更新标题；若会话核心内容与此前无明显变化则直接忽略。`;
-    return `${lead}\n要求：综合概括整场会话的主要内容，新增内容时自然补充或提炼上位主题，保留仍有价值的前文核心；使用简体中文，${lenHint.zh}；单行纯文本，不含引号及末尾标点；如有其他工具调用可并行执行。`;
+    const lead = directSet
+      ? `[Smart Title] 本会话尚未由 Smart Title 设置过标题，请结合迄今为止的全部主要工作，调用 set_conversation_title(conversationId="${conversationId}", title="...") 设置一条合适标题。`
+      : `[Smart Title] 请结合本会话迄今为止的全部主要内容判断是否需要更新标题；若新增了重要内容需要补充或综合提炼，请调用 set_conversation_title(conversationId="${conversationId}", title="...") 更新标题；若会话核心内容与此前无明显变化则直接忽略。`;
+    return `${lead}\n要求：综合概括整场会话的主要内容，新增内容时自然补充或提炼上位主题，保留仍有价值的前文核心；使用简体中文，${lenHint.zh}；单行纯文本，不含引号及末尾标点；若需更新请在本步与其他工具并行调用，避免拖到最后遗忘。`;
   }
 
   const langRule = config.language === 'en'
     ? 'Use natural English (Title Case).'
-    : "Match the user's primary language in this conversation.";
+    : "Match the user's primary natural language in this conversation (do not translate non-English chats into English even when code or logs are in English).";
 
-  const lead = fallbackOnly
-    ? `[Smart Title] Please call set_conversation_title(conversationId="${conversationId}", title="...") to set a concise, appropriate title for this conversation.`
-    : `[Smart Title] Check whether this conversation needs a title update based on the overall work so far. If it lacks a suitable title or significant new topics should be incorporated, call set_conversation_title(conversationId="${conversationId}", title="...") to update it; otherwise ignore this notice.`;
+  const lead = directSet
+    ? `[Smart Title] This conversation has not been titled by Smart Title yet. Please call set_conversation_title(conversationId="${conversationId}", title="...") to set a concise, accurate title summarizing the work so far.`
+    : `[Smart Title] Check whether this conversation needs a title update based on the overall work so far. If significant new topics should be incorporated, call set_conversation_title(conversationId="${conversationId}", title="...") to update it; otherwise ignore this notice.`;
 
-  return `${lead}\nGuidelines: Summarize the overall work across the session, preserving valuable earlier context and incorporating new progress rather than discarding prior work. ${langRule} ${lenHint.en} Single-line plain text with no quotes or trailing punctuation. May be invoked in parallel with other tools.`;
+  return `${lead}\nGuidelines: Summarize the overall work across the session, preserving valuable earlier context and incorporating new progress rather than discarding prior work. ${langRule} ${lenHint.en} Single-line plain text with no quotes or trailing punctuation. If updating, invoke it right away in parallel with other tools rather than deferring to the end.`;
 }
 
 function main() {
@@ -116,13 +116,13 @@ function main() {
       process.stdout.write('{}\n');
       return;
     }
+    const autoCount = session?.autoUpdateCount || 0;
     // 仅补全模式下：只要已成功自动起过标题（或已标记核验完成），后续轮次彻底不再注入
-    if (config.updateMode === 'fallback-only' && (session?.lastAutoTitle || session?.fallbackChecked)) {
+    if (config.updateMode === 'fallback-only' && (autoCount > 0 || session?.fallbackChecked)) {
       recordHostHeartbeat();
       process.stdout.write('{}\n');
       return;
     }
-    const autoCount = session?.autoUpdateCount || 0;
     if (config.maxAutoUpdatesPerSession > 0 && autoCount >= config.maxAutoUpdatesPerSession) {
       recordHostHeartbeat();
       process.stdout.write('{}\n');
@@ -167,11 +167,12 @@ function main() {
       lastInputHash: inputHash,
     });
 
+    const isFirstTime = autoCount === 0 && !session?.fallbackChecked;
     const out = {
       injectSteps: [
         {
           systemMessage: {
-            systemMessage: buildReminderText(conversationId, config),
+            systemMessage: buildReminderText(conversationId, config, { isFirstTime }),
           },
         },
       ],

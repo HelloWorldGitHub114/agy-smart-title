@@ -48,6 +48,7 @@ test('stop-hook stays silent in default main-model mode and queues normal Stop e
 test('Sidecar enforces UI token, isolates keys by origin, keeps /api/test draft-only, and refreshes unlock baseline', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-st-sc-'));
   const titles = new Map([['conv-a', ''], ['conv-b', '已有中文标题']]);
+  let failNextGetConv = false;
   const transcriptA = join(dir, 'conv-a.jsonl');
   writeFileSync(transcriptA, JSON.stringify({
     step_index: 0,
@@ -59,6 +60,10 @@ test('Sidecar enforces UI token, isolates keys by origin, keeps /api/test draft-
   const apiClient = {
     isConfigured: () => true,
     async getConversation(cid) {
+      if (failNextGetConv) {
+        failNextGetConv = false;
+        throw new Error('host ls unavailable');
+      }
       return {
         id: cid,
         metadata: {},
@@ -214,7 +219,17 @@ test('Sidecar enforces UI token, isolates keys by origin, keeps /api/test draft-
     assert.equal(afterTestCfg.openai.model, beforeTestCfg.openai.model);
     assert.equal(afterTestCfg.openai.apiKey, beforeTestCfg.openai.apiKey);
 
-    // 7. 面板解锁时同步刷新当前真实标题基线，避免下次更新立刻被旧基线误判并重新锁定
+    // 7. 面板解锁时同步刷新当前真实标题基线，且读宿主失败时应返回 502 并保留原锁
+    rt.stateStore.upsertSession('conv-a', { userLocked: true });
+    failNextGetConv = true;
+    const rUnlockFail = await fetch(`${base}/api/lock`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ conversationId: 'conv-a', locked: false }),
+    });
+    assert.equal(rUnlockFail.status, 502);
+    assert.equal(rt.stateStore.getSession('conv-a')?.userLocked, true);
+
     titles.set('conv-a', '手动调整后的标题');
     const rUnlock = await fetch(`${base}/api/lock`, {
       method: 'POST',
@@ -222,6 +237,7 @@ test('Sidecar enforces UI token, isolates keys by origin, keeps /api/test draft-
       body: JSON.stringify({ conversationId: 'conv-a', locked: false }),
     });
     assert.equal(rUnlock.status, 200);
+    assert.equal(rt.stateStore.getSession('conv-a')?.userLocked, false);
     assert.equal(rt.stateStore.getSession('conv-a')?.lastAutoTitle, '手动调整后的标题');
   } finally {
     await rt.stop();

@@ -23,7 +23,7 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
   const titles = new Map([['conv-1', initialTitle]]);
   let modelCalls = 0;
   const seenInputs = [];
-  let nextModelTitle = '智能标题结果';
+  let nextModelResponse = { decision: 'rewrite', title: '智能标题结果' };
   let nextModelError = null;
 
   const cfg = {
@@ -66,7 +66,12 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
         nextModelError = null;
         throw err;
       }
-      return { title: nextModelTitle, rawText: nextModelTitle, model: 'mock-flash' };
+      return {
+        decision: nextModelResponse.decision || 'rewrite',
+        title: nextModelResponse.title || '',
+        rawText: nextModelResponse.decision === 'keep' ? '<keep/>' : `<title>${nextModelResponse.title || ''}</title>`,
+        model: 'mock-flash',
+      };
     },
   });
 
@@ -80,7 +85,8 @@ function createHarness({ initialTitle = '', parentConversationId = '', configPat
     transcriptPath,
     getModelCalls: () => modelCalls,
     getSeenInputs: () => seenInputs,
-    setNextModelTitle: (t) => { nextModelTitle = t; },
+    setNextModelTitle: (t) => { nextModelResponse = { decision: 'rewrite', title: t }; },
+    setNextModelKeep: () => { nextModelResponse = { decision: 'keep', title: '' }; },
     setNextModelError: (err) => { nextModelError = err; },
     advanceSec: (s) => { nowMs += s * 1000; },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
@@ -126,27 +132,27 @@ test('rescues missing title, respects cooldown, and locks when user manually edi
 });
 
 test('reviews existing host titles once via LLM in fallback-only mode across all languages', async () => {
-  // 1. 法语对话被宿主起英文标题：首轮核验并改写，后续轮次不再重复调模型
+  // 1. 法语语序反转纠偏（React Configuration -> Configuration React，相似度 0.941）不可被 0.72 防抖误吞，完成后不再重复调模型
   const fr = createHarness({
-    initialTitle: 'Debug Login Error',
+    initialTitle: 'React Configuration',
     configPatch: { updateMode: 'fallback-only', language: 'auto' },
   });
   try {
     writeTranscript(fr.transcriptPath, [
-      { role: 'user', text: 'Bonjour, peux-tu corriger le bug de connexion OAuth ?' },
-      { role: 'assistant', text: 'Le problème vient de la redirection callback.' },
+      { role: 'user', text: 'Bonjour, peux-tu vérifier la configuration React ?' },
+      { role: 'assistant', text: 'Voici les réglages React corrigés.' },
     ]);
-    fr.setNextModelTitle('Correction du bug de connexion OAuth');
+    fr.setNextModelTitle('Configuration React');
     const r1 = await fr.engine.processConversation({ conversationId: 'conv-1', transcriptPath: fr.transcriptPath });
     assert.equal(r1.action, 'updated');
-    assert.equal(fr.titles.get('conv-1'), 'Correction du bug de connexion OAuth');
-    assert.equal(fr.getSeenInputs()[0].reviewCurrentTitle, 'Debug Login Error');
+    assert.equal(fr.titles.get('conv-1'), 'Configuration React');
+    assert.equal(fr.getSeenInputs()[0].reviewCurrentTitle, 'React Configuration');
     assert.equal(fr.getSeenInputs()[0].targetLanguage, 'auto');
 
     // 推进冷却并新增消息，fallback-only 已核验过，必须 0 调用跳过
     fr.advanceSec(600);
     writeTranscript(fr.transcriptPath, [
-      { role: 'user', text: 'Bonjour, peux-tu corriger le bug de connexion OAuth ?' },
+      { role: 'user', text: 'Bonjour, peux-tu vérifier la configuration React ?' },
       { role: 'user', text: 'Ajoutons aussi des tests unitaires.' },
     ]);
     const r2 = await fr.engine.processConversation({ conversationId: 'conv-1', transcriptPath: fr.transcriptPath });
@@ -157,7 +163,7 @@ test('reviews existing host titles once via LLM in fallback-only mode across all
     fr.cleanup();
   }
 
-  // 2. 英语对话原生英文标题已合理：模型返回 KEEP 后标记已核验，后续 0 调用
+  // 2. 英语对话原生英文标题已合理：模型返回 <keep/> 后标记已核验，后续 0 调用；且强制手动重命名不可被 keep 跳过
   const en = createHarness({
     initialTitle: 'Fix OAuth Callback Redirect',
     configPatch: { updateMode: 'fallback-only', language: 'auto' },
@@ -166,7 +172,7 @@ test('reviews existing host titles once via LLM in fallback-only mode across all
     writeTranscript(en.transcriptPath, [
       { role: 'user', text: 'Please fix the OAuth callback redirect bug.' },
     ]);
-    en.setNextModelTitle('KEEP');
+    en.setNextModelKeep();
     const r1 = await en.engine.processConversation({ conversationId: 'conv-1', transcriptPath: en.transcriptPath });
     assert.equal(r1.action, 'skipped');
     assert.equal(r1.reason, 'fallback-kept');
@@ -182,6 +188,12 @@ test('reviews existing host titles once via LLM in fallback-only mode across all
     assert.equal(r2.action, 'skipped');
     assert.equal(r2.reason, 'already-has-title');
     assert.equal(en.getModelCalls(), 1);
+
+    // 强制重命名时模型误返 keep 必须按错误处理而非静默跳过
+    en.setNextModelKeep();
+    const rForceKeep = await en.engine.processConversation({ conversationId: 'conv-1', transcriptPath: en.transcriptPath, force: true });
+    assert.equal(rForceKeep.action, 'error');
+    assert.equal(rForceKeep.reason, 'empty-title-output');
   } finally {
     en.cleanup();
   }
@@ -210,12 +222,13 @@ test('reviews existing host titles once via LLM in fallback-only mode across all
     th.cleanup();
   }
 
-  // 4. 超长老会话在 fallback-only 首次核验时，即使 maxTranscriptChars 为 0（不限），仍受 4000 字封顶保护
+  // 4. 仅有手改基线 lastAutoTitle（例如刚解锁的旧会话，autoUpdateCount=0 且未核验）在 fallback-only 下仍应执行首次核验，且受 4000 字封顶保护
   const longOld = createHarness({
     initialTitle: 'Legacy Session Title',
     configPatch: { updateMode: 'fallback-only', language: 'auto', maxTranscriptChars: 0 },
   });
   try {
+    longOld.stateStore.upsertSession('conv-1', { userLocked: false, lastAutoTitle: 'Legacy Session Title' });
     const bulkTurns = Array.from({ length: 16 }, (_, i) => ({
       role: i % 2 === 0 ? 'user' : 'assistant',
       text: `第 ${i + 1} 轮讨论内容：${'排查老会话多轮上下文与接口超时问题。'.repeat(30)}`,
@@ -227,6 +240,25 @@ test('reviews existing host titles once via LLM in fallback-only mode across all
     assert.ok(longOld.getSeenInputs()[0].excerpt.length <= 4000);
   } finally {
     longOld.cleanup();
+  }
+
+  // 5. smart-follow 长对话超过 65 轮依然正常跟随更新，不因暗箱轮数冻结
+  const deepChat = createHarness({
+    initialTitle: 'Old English Auto Title',
+    configPatch: { updateMode: 'smart-follow', language: 'auto' },
+  });
+  try {
+    const manyTurns = Array.from({ length: 70 }, (_, i) => ({
+      role: 'user',
+      text: `第 ${i + 1} 轮持续演进的新需求与测试排查`,
+    }));
+    writeTranscript(deepChat.transcriptPath, manyTurns);
+    deepChat.setNextModelTitle('长对话持续演进需求与测试排查');
+    const rDeep = await deepChat.engine.processConversation({ conversationId: 'conv-1', transcriptPath: deepChat.transcriptPath });
+    assert.equal(rDeep.action, 'updated');
+    assert.equal(deepChat.titles.get('conv-1'), '长对话持续演进需求与测试排查');
+  } finally {
+    deepChat.cleanup();
   }
 });
 

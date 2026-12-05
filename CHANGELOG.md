@@ -2,6 +2,17 @@
 
 All notable changes to **agy-smart-title** are documented in this file.
 
+## [0.3.3] - 2026-12-05
+
+### Added
+- **Eager MCP tool registration**: Added `_meta: { "antigravity/alwaysLoad": true }` to `set_conversation_title` in `mcp/server.mjs` so Antigravity exposes this single lightweight tool directly while Main-Model mode is active (continuing to return an empty tool list when paused or switched to external APIs).
+- **Strict XML structured output protocol**: External API engines now request and validate single-tag `<title>...</title>` (and `<keep/>` in `fallback-only` review mode), stripping control/BiDi characters and rejecting malformed text, truncated thinking output, or upstream plain-text error messages so they failover or retry cleanly.
+
+### Changed
+- **First-time direct prompting & unified completion state**: `hooks/pre-invocation-hook.mjs` now prompts untitled or previously unreviewed sessions directly to set a title right away in parallel with tools; separated manual-edit baseline (`lastAutoTitle`) from completion tracking (`autoUpdateCount > 0 || fallbackChecked`) across Sidecar, Hook, and `applyDirectTitle`, and hardened `/api/lock` unlock to fail closed if reading the live host title fails.
+- **Pure LLM language handling & transparent rate guards**: Removed local language-guessing regex (`detectDominantLanguage`) and hidden `freezeAfterUserTurns` limit so long evolving chats follow user-configured transparent caps (`maxAutoUpdatesPerSession`, cooldown, hourly/daily budgets); `fallback-only` review rewrites now bypass the 0.72 similarity threshold so word-order translations (e.g., `React Configuration` → `Configuration React`) apply cleanly.
+- **MCP protocol & version hygiene**: Centralized Sidecar and MCP versions from `package.json`, negotiated supported MCP protocol versions, started `list_changed` watching after handshake initialization, and returned JSON-RPC `-32602` errors for unknown tools or invalid parameters.
+
 ## [0.3.2] - 2026-12-05
 
 ### Changed

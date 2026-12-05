@@ -8,11 +8,16 @@
  *   统一复用官方 ConversationService、手动改名锁定保护、相似度防抖与活动日志。
  */
 import { request as httpRequest } from 'node:http';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../lib/config.mjs';
 import { getDataPaths, readJsonSafe } from '../lib/paths.mjs';
 
-const SERVER_INFO = { name: 'agy-smart-title', version: '0.3.1' };
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const PKG_VERSION = readJsonSafe(join(SCRIPT_DIR, '..', 'package.json'), {})?.version || '0.0.0';
+const SERVER_INFO = { name: 'agy-smart-title', version: PKG_VERSION };
+const SUPPORTED_PROTOCOL_VERSIONS = new Set(['2025-03-26', '2024-11-05']);
 
 const TOOLS = [
   {
@@ -31,6 +36,14 @@ const TOOLS = [
         },
       },
       required: ['conversationId', 'title'],
+    },
+    annotations: {
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    // 单一轻量工具：仅在主模型启用态下暴露，标记为常驻 Eager 工具以消除超长会话中的懒加载查找与读 schema 摩擦
+    _meta: {
+      'antigravity/alwaysLoad': true,
     },
   },
 ];
@@ -145,14 +158,14 @@ async function handleRequest(msg) {
 
   try {
     if (method === 'initialize') {
-      initialized = true;
-      ensureToolsWatch();
+      const requestedVersion = typeof params?.protocolVersion === 'string' ? params.protocolVersion : '';
+      const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.has(requestedVersion) ? requestedVersion : '2024-11-05';
       if (hasId) {
         writeResponse({
           jsonrpc: '2.0',
           id,
           result: {
-            protocolVersion: params?.protocolVersion || '2024-11-05',
+            protocolVersion,
             capabilities: { tools: { listChanged: true } },
             serverInfo: SERVER_INFO,
           },
@@ -161,7 +174,13 @@ async function handleRequest(msg) {
       return;
     }
 
-    if (method === 'notifications/initialized' || method === 'notifications/cancelled') {
+    if (method === 'notifications/initialized') {
+      initialized = true;
+      ensureToolsWatch();
+      return;
+    }
+
+    if (method === 'notifications/cancelled') {
       return;
     }
 
@@ -171,6 +190,10 @@ async function handleRequest(msg) {
     }
 
     if (method === 'tools/list') {
+      if (!initialized) {
+        initialized = true;
+        ensureToolsWatch();
+      }
       if (hasId) {
         writeResponse({
           jsonrpc: '2.0',
@@ -183,16 +206,23 @@ async function handleRequest(msg) {
 
     if (method === 'tools/call') {
       const toolName = params?.name;
-      const args = params?.arguments || {};
+      const args = params?.arguments;
       if (toolName !== 'set_conversation_title') {
         if (hasId) {
           writeResponse({
             jsonrpc: '2.0',
             id,
-            result: {
-              content: [{ type: 'text', text: `Unknown tool: ${String(toolName || '')}` }],
-              isError: true,
-            },
+            error: { code: -32602, message: `Unknown tool: ${String(toolName || '')}` },
+          });
+        }
+        return;
+      }
+      if (!args || typeof args !== 'object' || Array.isArray(args)) {
+        if (hasId) {
+          writeResponse({
+            jsonrpc: '2.0',
+            id,
+            error: { code: -32602, message: 'Invalid tool arguments: expected JSON object' },
           });
         }
         return;
@@ -222,10 +252,7 @@ async function handleRequest(msg) {
           writeResponse({
             jsonrpc: '2.0',
             id,
-            result: {
-              content: [{ type: 'text', text: 'Missing required parameter: conversationId or title' }],
-              isError: true,
-            },
+            error: { code: -32602, message: 'Missing required parameter: conversationId or title' },
           });
         }
         return;
@@ -244,6 +271,8 @@ async function handleRequest(msg) {
           summary = '已跳过：当前引擎并非「随主模型更新」模式';
         } else if (result.reason === 'conversation-mismatch' || result.reason === 'conversation-unverified') {
           summary = '已拒绝：目标会话未通过活动会话归属校验';
+        } else if (result.reason === 'already-has-title') {
+          summary = '已跳过：当前为「仅补全」模式且该会话已完成起名';
         } else if (result.reason === 'session-update-cap') {
           summary = '已跳过：已达到单会话自动更新次数上限';
         } else if (result.reason === 'same-title') {

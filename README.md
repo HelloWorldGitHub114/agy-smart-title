@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.2-2563eb" alt="Version 0.3.2" />
+  <img src="https://img.shields.io/badge/version-0.3.3-2563eb" alt="Version 0.3.3" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0f766e" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" />
@@ -58,7 +58,7 @@
 ### 链路 B：外部 API 后台更新
 
 1. 每轮对话正常结束后，`hooks/stop-hook.mjs` 在数毫秒内向本地队列落盘一条事件并唤醒 Sidecar，随即返回 `{}`，不阻塞界面。
-2. Sidecar（`sidecars/smart_title/main.mjs`）通过原子重命名认领队列任务，检查锁定、冷却、轮数冻结与预占调用额度。
+2. Sidecar（`sidecars/smart_title/main.mjs`）通过原子重命名认领队列任务，检查锁定、冷却、单会话更新上限与预占调用额度。
 3. 从受信任的 `transcript.jsonl` 读取对话（默认不超过 16 MiB 完整解析，超长文件取头尾切片），按配置上限打包为结构化 JSON 发给标题引擎；写回前再次复查最新标题与锁定状态后更新标题。
 
 ## 安装、更新与卸载

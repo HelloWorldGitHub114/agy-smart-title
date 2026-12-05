@@ -34,7 +34,7 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     }, env);
     assert.deepEqual(extOut, {});
 
-    // 2. 切回 main-model 模式，首轮应注入包含 conversationId 的提醒
+    // 2. 切回 main-model 模式，从未起过名的会话应注入直接设标题提醒（避免老会话误以为已有合适标题而忽略）
     saveConfigPatch(join(dir, 'config.json'), { enabled: true, provider: 'main-model', minIntervalSec: 120 });
     const firstOut = await runHook(hookScript, {
       conversationId: 'conv-pre-1',
@@ -44,6 +44,7 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     const injectedText = firstOut?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
     assert.ok(injectedText.includes('set_conversation_title'));
     assert.ok(injectedText.includes('conv-pre-1'));
+    assert.ok(injectedText.includes('has not been titled by Smart Title yet'));
 
     // 3. 同一轮后续调用（invocationNum > 1）及冷却期内的新消息必须跳过
     const secondInv = await runHook(hookScript, {
@@ -67,6 +68,8 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
       sessions: {
         'conv-locked': { userLocked: true, autoUpdateCount: 1 },
         'conv-titled': { userLocked: false, autoUpdateCount: 1, lastAutoTitle: '既有会话标题', lastUpdatedAt: Date.now() - 300_000 },
+        'conv-checked-only': { userLocked: false, autoUpdateCount: 0, fallbackChecked: true, lastAutoTitle: '已有核验标题', lastAttemptAt: Date.now() - 300_000 },
+        'conv-unlocked-legacy': { userLocked: false, autoUpdateCount: 0, lastAutoTitle: 'Legacy English Title' },
       },
     });
     const lockedOut = await runHook(hookScript, {
@@ -84,6 +87,7 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     const titledText = titledOut?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
     assert.ok(!titledText.includes('既有会话标题'));
     assert.ok(titledText.includes('Keep it concise'));
+    assert.ok(titledText.includes('otherwise ignore this notice'));
     assert.ok(titledText.includes('conv-titled'));
 
     // 5. 显式选择 zh-CN + long + fallback-only 时应注入直接设标题提醒；已起过标题的会话立即跳过，未起标题则在冷却内跳过
@@ -104,18 +108,28 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
     const zhText = zhOut?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
     assert.ok(zhText.includes('简体中文'));
     assert.ok(zhText.includes('信息更充实'));
-    assert.ok(zhText.includes('为本会话设置一条合适标题'));
+    assert.ok(zhText.includes('尚未由 Smart Title 设置过标题'));
 
-    // 冷却期内同一未起名会话仍受冷却约束不重复刷屏
-    const zhSecond = await runHook(hookScript, {
-      conversationId: 'conv-zh-only',
+    // 无历史提醒冷却干扰的独立会话：仅有 fallbackChecked=true 或 autoUpdateCount>0 在 fallback-only 下均必须 0 注入
+    const checkedOnlyOut = await runHook(hookScript, {
+      conversationId: 'conv-checked-only',
       invocationNum: 1,
-      turnId: 'turn-2',
+      turnId: 'turn-checked',
       lastUserInput: '聊一个新的话题',
     }, env);
-    assert.deepEqual(zhSecond, {});
+    assert.deepEqual(checkedOnlyOut, {});
 
-    // 已有 lastAutoTitle 的会话在 fallback-only 下直接跳过（永久 0 注入）
+    // 刚解锁、仅有 lastAutoTitle 基线而从未起过名的老会话，仍应收到首次设标题提醒
+    const unlockedLegacyOut = await runHook(hookScript, {
+      conversationId: 'conv-unlocked-legacy',
+      invocationNum: 1,
+      turnId: 'turn-legacy',
+      lastUserInput: '继续聊中文需求',
+    }, env);
+    const unlockedLegacyText = unlockedLegacyOut?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.ok(unlockedLegacyText.includes('尚未由 Smart Title 设置过标题'));
+
+    // 已有 autoUpdateCount>0 的会话在 fallback-only 下直接跳过（永久 0 注入）
     const titledFallback = await runHook(hookScript, {
       conversationId: 'conv-titled',
       invocationNum: 1,
@@ -185,6 +199,7 @@ test('MCP server enforces session binding, mode gating, pause check, and user re
     const listRes = await callRpc(2, 'tools/list');
     assert.equal(listRes.result.tools.length, 1);
     assert.equal(listRes.result.tools[0].name, 'set_conversation_title');
+    assert.equal(listRes.result.tools[0]._meta?.['antigravity/alwaysLoad'], true);
 
     // 1. 宿主提供可信活动会话 ID 时，跨会话改名必须被拒绝；未提供 _meta 且未经 Hook 激活的会话同样被拒
     const rCross = await callRpc(3, 'tools/call', {
@@ -211,7 +226,7 @@ test('MCP server enforces session binding, mode gating, pause check, and user re
     assert.equal(r1.result.isError, false);
     assert.equal(titles.get('conv-mcp-1'), 'Antigravity 智能标题插件开发');
 
-    // 3. 高度接近的标题应自动判重跳过
+    // 3. 高度接近的标题应自动判重跳过并记 fallbackChecked=true
     const r2 = await callRpc(5, 'tools/call', {
       name: 'set_conversation_title',
       arguments: { conversationId: 'conv-mcp-1', title: 'Antigravity 智能标题插件开发优化' },
@@ -219,6 +234,24 @@ test('MCP server enforces session binding, mode gating, pause check, and user re
     });
     assert.match(r2.result.content[0].text, /保持/);
     assert.equal(titles.get('conv-mcp-1'), 'Antigravity 智能标题插件开发');
+
+    // 3.5 fallback-only 模式下，已完成起名的会话再次调用 set_conversation_title 必须被写入端拦截
+    saveConfigPatch(join(dir, 'config.json'), { enabled: true, provider: 'main-model', updateMode: 'fallback-only' });
+    const rFallbackSecond = await callRpc(55, 'tools/call', {
+      name: 'set_conversation_title',
+      arguments: { conversationId: 'conv-mcp-1', title: '完全不同的第二个标题' },
+      _meta: { rootConversationId: 'conv-mcp-1' },
+    });
+    assert.match(rFallbackSecond.result.content[0].text, /仅补全/);
+    assert.equal(titles.get('conv-mcp-1'), 'Antigravity 智能标题插件开发');
+    saveConfigPatch(join(dir, 'config.json'), { enabled: true, provider: 'main-model', updateMode: 'smart-follow' });
+
+    // 3.6 未知工具应返回标准 JSON-RPC -32602 参数错误
+    const rUnknownTool = await callRpc(56, 'tools/call', {
+      name: 'nonexistent_tool',
+      arguments: {},
+    });
+    assert.equal(rUnknownTool.error?.code, -32602);
 
     // 4. 面板暂停或切离主模型模式后：tools/list 不再暴露工具，直接调用也被 Sidecar 拦截
     saveConfigPatch(join(dir, 'config.json'), { enabled: false, provider: 'main-model' });
