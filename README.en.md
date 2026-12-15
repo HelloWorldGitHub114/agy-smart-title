@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.3-2563eb" alt="Version 0.3.3" />
+  <img src="https://img.shields.io/badge/version-0.3.4-2563eb" alt="Version 0.3.4" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0f766e" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License" />

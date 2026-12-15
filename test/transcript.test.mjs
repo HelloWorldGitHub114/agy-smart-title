@@ -31,11 +31,12 @@ test('parseTranscriptSummary extracts user & assistant turns and preserves first
   try {
     const file = join(dir, 'transcript.jsonl');
     const records = [
-      { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n实现一个 Antigravity 智能标题插件\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>' },
-      { step_index: 1, source: 'SYSTEM_SDK', type: 'SYSTEM_MESSAGE', content: 'hidden system info' },
-      { step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '好的，我们采用 Stop Hook 加 Sidecar 架构来实现。' },
-      { step_index: 3, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n需要同时支持外部 API 和官方 agy -p 模式\n</USER_REQUEST>' },
-      { step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已补充双引擎和频控护栏。' },
+      { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n/compact\n</USER_REQUEST>' },
+      { step_index: 1, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n实现一个 Antigravity 智能标题插件\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>' },
+      { step_index: 2, source: 'SYSTEM_SDK', type: 'SYSTEM_MESSAGE', content: 'hidden system info' },
+      { step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '好的，我们采用 Stop Hook 加 Sidecar 架构来实现。' },
+      { step_index: 4, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n/compact 需要同时支持外部 API 和主模型模式\n</USER_REQUEST>' },
+      { step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已补充双引擎和频控护栏。' },
     ];
     writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 
@@ -43,6 +44,8 @@ test('parseTranscriptSummary extracts user & assistant turns and preserves first
     assert.equal(res.userTurns, 2);
     assert.equal(res.firstUserMessage, '实现一个 Antigravity 智能标题插件');
     assert.ok(res.excerpt.includes('实现一个 Antigravity 智能标题插件'));
+    assert.ok(res.excerpt.includes('需要同时支持外部 API 和主模型模式'));
+    assert.ok(!res.excerpt.includes('/compact'));
     assert.ok(res.excerpt.includes('Stop Hook 加 Sidecar'));
     assert.ok(!res.excerpt.includes('hidden system info'));
     assert.ok(res.contentHash.length >= 16);

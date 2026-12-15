@@ -137,6 +137,40 @@ test('pre-invocation-hook stays silent in external API mode and injects throttle
       lastUserInput: '再加个新需求',
     }, env);
     assert.deepEqual(titledFallback, {});
+
+    // 6. 纯 /compact 与 /compact 后接发言均不注入提醒，且不消耗后续正常发言的冷却窗口
+    saveConfigPatch(join(dir, 'config.json'), {
+      enabled: true,
+      provider: 'main-model',
+      updateMode: 'smart-follow',
+      language: 'auto',
+      minIntervalSec: 120,
+    });
+    const compactOnly = await runHook(hookScript, {
+      conversationId: 'conv-compact-1',
+      invocationNum: 1,
+      turnId: 'turn-c1',
+      lastUserInput: '/compact',
+    }, env);
+    assert.deepEqual(compactOnly, {});
+
+    const compactWithText = await runHook(hookScript, {
+      conversationId: 'conv-compact-1',
+      invocationNum: 1,
+      turnId: 'turn-c2',
+      lastUserInput: '<USER_REQUEST>\n/compact 顺便帮我看看这个 bug\n</USER_REQUEST>',
+    }, env);
+    assert.deepEqual(compactWithText, {});
+
+    // 紧接着的正常发言不应被前两次 /compact 消耗冷却，应立即正常注入提醒
+    const afterCompact = await runHook(hookScript, {
+      conversationId: 'conv-compact-1',
+      invocationNum: 1,
+      turnId: 'turn-c3',
+      lastUserInput: '我打 /compact 后面再发言会不会受影响',
+    }, env);
+    const afterCompactText = afterCompact?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.ok(afterCompactText.includes('set_conversation_title'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

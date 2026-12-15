@@ -29,8 +29,22 @@ test('stop-hook stays silent in default main-model mode and queues normal Stop e
     assert.equal(rDefault.trim(), '{}');
     assert.equal(existsSync(join(dir, 'queue')), false);
 
-    // 2. 切到外部 API 模式后正常触发应落盘队列文件并输出 {}
+    // 2. 切到外部 API 模式后，纯 /compact 应跳过不入队；/compact 后接发言或正常轮次应落盘队列文件
     writeJsonAtomic(join(dir, 'config.json'), { enabled: true, provider: 'gemini-api' });
+    const rPureCompact = await new Promise((res, rej) => {
+      const child = execFile(process.execPath, [hookScript], {
+        env: { ...process.env, AGY_SMART_TITLE_DATA_DIR: dir },
+      }, (err, stdout) => (err ? rej(err) : res(stdout)));
+      child.stdin.end(JSON.stringify({
+        conversationId: 'conv-hook-compact',
+        transcriptPath: join(dir, 't.jsonl'),
+        lastUserInput: '/compact',
+        terminationReason: 'NO_TOOL_CALL',
+      }));
+    });
+    assert.equal(rPureCompact.trim(), '{}');
+    assert.equal(existsSync(join(dir, 'queue')), false);
+
     const r2 = await new Promise((res, rej) => {
       const child = execFile(process.execPath, [hookScript], {
         env: { ...process.env, AGY_SMART_TITLE_DATA_DIR: dir },

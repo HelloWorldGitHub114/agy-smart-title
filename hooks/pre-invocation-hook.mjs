@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../lib/config.mjs';
 import { getDataPaths, isSafeConversationId, readJsonSafe, safeFileId, writeJsonAtomic } from '../lib/paths.mjs';
+import { extractUserRequestText } from '../lib/transcript.mjs';
 
 const SAME_TURN_DUP_WINDOW_MS = 30_000;
 
@@ -104,6 +105,15 @@ function main() {
 
     // 同一用户轮次的后续工具回传轮（invocationNum > 1）不重复提醒
     if (Number.isInteger(payload.invocationNum) && payload.invocationNum > 1) {
+      recordHostHeartbeat();
+      process.stdout.write('{}\n');
+      return;
+    }
+
+    // /compact（含纯压缩与 /compact 后接发言）触发的 PreInvocation 落在 CHECKPOINT 压缩前，
+    // 此时注入不仅会被压缩直接吞掉，还会白白消耗冷却时间，因此仅刷新心跳、不注入提醒
+    const normalizedInput = extractUserRequestText(payload.lastUserInput || '');
+    if (/^\/compact(?:\s|$)/i.test(normalizedInput)) {
       recordHostHeartbeat();
       process.stdout.write('{}\n');
       return;

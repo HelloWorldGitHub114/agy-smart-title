@@ -2,6 +2,11 @@
 
 All notable changes to **agy-smart-title** are documented in this file.
 
+## [0.3.4] - 2026-12-15
+
+### Fixed
+- **Skip `/compact` turns cleanly**: `hooks/pre-invocation-hook.mjs` now skips injecting title reminders (without consuming cooldown) whenever user input begins with `/compact`, avoiding wasted pre-checkpoint injections; `hooks/stop-hook.mjs` skips bare `/compact` commands in external API mode; `lib/transcript.mjs` strips leading `/compact` prefixes and drops bare `/compact` entries from extracted transcripts.
+
 ## [0.3.3] - 2026-12-05
 
 ### Added

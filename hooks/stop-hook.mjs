@@ -11,6 +11,7 @@ import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { loadConfig } from '../lib/config.mjs';
 import { getDataPaths, readJsonSafe, safeFileId, writeJsonAtomic } from '../lib/paths.mjs';
+import { extractUserRequestText } from '../lib/transcript.mjs';
 
 function pingSidecar(runtime) {
   if (!runtime || !Number.isInteger(runtime.port) || runtime.port <= 0 || !runtime.wakeToken) {
@@ -56,8 +57,13 @@ async function main() {
     return;
   }
 
-  // 只在正常完成一轮回复时触发，跳过报错、用户中断等异常结束
+  // 只在正常完成一轮回复时触发，跳过报错、用户中断等异常结束以及纯 /compact 压缩指令
   if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') {
+    process.stdout.write('{}\n');
+    return;
+  }
+  const normalizedInput = extractUserRequestText(payload.lastUserInput || '');
+  if (/^\/compact\s*$/i.test(normalizedInput)) {
     process.stdout.write('{}\n');
     return;
   }
